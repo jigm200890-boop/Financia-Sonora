@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Circle,
   ClipboardCopy,
+  Cloud,
   ExternalLink,
   FileText,
   Fingerprint,
@@ -104,6 +105,7 @@ const TABS = [
   { id: "acuerdos", label: "Acuerdos", icon: ShieldCheck },
   { id: "objetivos", label: "Objetivos", icon: Target },
   { id: "documentos", label: "Documentos", icon: FolderOpen },
+  { id: "drive", label: "Mi Drive", icon: Cloud },
   { id: "coordinacion", label: "Coordinación", icon: Layers },
   { id: "respaldo", label: "Respaldo", icon: HardDrive },
   { id: "limites", label: "Límites", icon: TriangleAlert },
@@ -1552,6 +1554,8 @@ export default function NucleoCentral() {
         </section>
       ) : null}
 
+      {tab === "drive" ? <DrivePanel /> : null}
+
       {tab === "respaldo" ? (
         <BackupPanel
           worldId={coreWorld?.id ?? null}
@@ -2496,6 +2500,251 @@ function IdentityDialog({
   );
 }
 
+type DriveFile = {
+  id: string;
+  name: string;
+  mimeType?: string | null;
+  modifiedTime?: string | null;
+  size?: string | number | null;
+  webViewLink?: string | null;
+};
+
+type DriveAccount = {
+  email: string | null;
+  name: string | null;
+  usage: number | null;
+  limit: number | null;
+};
+
+const DRIVE_ERROR_HINTS: Record<string, string> = {
+  APP_RUNTIME_OPERATION_NOT_ENABLED:
+    "El workspace tiene esa operación de Drive deshabilitada para los conectores.",
+  CONNECTION_NOT_CONNECTED: "La cuenta de Drive se desconectó. Hay que volver a vincularla.",
+  PROVIDER_PERMISSION_DENIED: "La cuenta vinculada no autorizó este acceso a los archivos.",
+  PROVIDER_CREDITS_EXHAUSTED: "El proveedor del conector agotó sus créditos.",
+  PLATFORM_UNAVAILABLE: "La plataforma de conectores no respondió. Intenta de nuevo.",
+};
+
+function driveErrorText(payload: unknown): { message: string; code: string | null } {
+  const detail = payload as {
+    error?: { code?: string; message?: string } | string;
+    detail?: { error?: { code?: string; message?: string } };
+  } | null;
+  const inner =
+    detail?.detail?.error ?? (detail?.error && typeof detail.error === "object" ? detail.error : null);
+  if (inner?.message) return { message: inner.message, code: inner.code ?? null };
+  if (typeof detail?.error === "string") return { message: detail.error, code: null };
+  if (inner?.code) return { message: inner.code, code: inner.code };
+  return { message: "Drive no respondió.", code: null };
+}
+
+function DrivePanel() {
+  const { isAdmin } = useAuth();
+  const [files, setFiles] = useState<DriveFile[]>([]);
+  const [account, setAccount] = useState<DriveAccount | null>(null);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [loadedOnce, setLoadedOnce] = useState(false);
+
+  const load = useCallback(async (term: string) => {
+    setLoading(true);
+    setError(null);
+    setErrorCode(null);
+    const clean = term.trim().replace(/'/g, " ");
+    const q = clean ? `name contains '${clean}' and trashed = false` : "trashed = false";
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("drive-files", {
+        body: { action: "list", query: q, pageSize: 30 },
+      });
+      if (invokeError) throw invokeError;
+      const payload = data as {
+        ok?: boolean;
+        files?: DriveFile[];
+        error?: string;
+        detail?: { error?: { code?: string; message?: string } };
+      };
+      if (!payload?.ok) {
+        const parsed = driveErrorText(payload);
+        setError(parsed.message);
+        setErrorCode(parsed.code);
+        setFiles([]);
+        return;
+      }
+      setFiles(payload.files ?? []);
+    } catch (caught) {
+      const context = (caught as { context?: Response }).context;
+      if (context && typeof context.json === "function") {
+        try {
+          const parsed = driveErrorText(await context.json());
+          setError(parsed.message);
+          setErrorCode(parsed.code);
+          setFiles([]);
+          return;
+        } catch {
+          // sin cuerpo legible
+        }
+      }
+      setError(caught instanceof Error ? caught.message : "No se pudo consultar Drive.");
+    } finally {
+      setLoading(false);
+      setLoadedOnce(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setLoading(false);
+      return;
+    }
+    void load("");
+    void supabase.functions
+      .invoke("drive-files", { body: { action: "about" } })
+      .then(({ data, error: invokeError }) => {
+        if (invokeError || !data?.ok) return;
+        setAccount((data.account as DriveAccount) ?? null);
+      });
+  }, [isAdmin, load]);
+
+  if (!isAdmin) {
+    return (
+      <section className="panel p-5">
+        <p className="text-sm font-semibold text-foreground">Mi Drive</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          Solo el administrador del portal puede consultar el Drive vinculado.
+        </p>
+      </section>
+    );
+  }
+
+  const usedPct =
+    account?.limit && account.limit > 0
+      ? Math.min(100, Math.round(((account.usage ?? 0) / account.limit) * 100))
+      : null;
+
+  return (
+    <section className="space-y-4">
+      <div className="panel p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="grid h-10 w-10 place-items-center rounded-lg border border-border bg-muted/40">
+              <Cloud className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">Mi Drive</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {account?.email
+                  ? `Vinculado a ${account.email}`
+                  : "Consultando la cuenta vinculada…"}
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="outlineMuted"
+            disabled={loading}
+            onClick={() => void load(query)}
+          >
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            Actualizar
+          </Button>
+        </div>
+
+        {usedPct !== null ? (
+          <div className="mt-3 flex items-center gap-3">
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${usedPct}%` }} />
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              {formatBytes(account?.usage) || "0 B"} de {formatBytes(account?.limit)}
+            </span>
+          </div>
+        ) : null}
+
+        <form
+          className="mt-4 flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void load(query);
+          }}
+        >
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar por nombre…"
+          />
+          <Button type="submit" disabled={loading}>
+            Buscar
+          </Button>
+        </form>
+      </div>
+
+      <div className="panel divide-y divide-border/60">
+        {loading && !loadedOnce ? (
+          <div className="flex items-center gap-2 p-5 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Leyendo Drive…
+          </div>
+        ) : null}
+
+        {error ? (
+          <div className="p-4">
+            <p className="text-sm font-semibold text-foreground">No se pudo leer Drive</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{error}</p>
+            {errorCode ? (
+              <p className="mt-1 font-mono text-[10px] text-muted-foreground">{errorCode}</p>
+            ) : null}
+            {errorCode && DRIVE_ERROR_HINTS[errorCode] ? (
+              <p className="mt-2 text-xs leading-relaxed text-warning">{DRIVE_ERROR_HINTS[errorCode]}</p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {!loading && !error && files.length === 0 ? (
+          <div className="p-6 text-sm text-muted-foreground">
+            No hay archivos que coincidan con la búsqueda.
+          </div>
+        ) : null}
+
+        {files.map((file) => (
+          <div key={file.id} className="flex items-center gap-3 p-3">
+            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm text-foreground">{file.name}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {file.modifiedTime ? formatDateTime(file.modifiedTime) : "Sin fecha"}
+                {file.size ? ` · ${formatBytes(Number(file.size))}` : ""}
+              </p>
+            </div>
+            {file.webViewLink ? (
+              <Button asChild size="sm" variant="outlineMuted">
+                <a href={file.webViewLink} target="_blank" rel="noreferrer">
+                  Abrir
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </Button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+
+      <div className="panel p-4">
+        <p className="text-xs font-semibold text-foreground">Alcance de la vinculación</p>
+        <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-muted-foreground">
+          <li>· El portal lee nombres, fechas y enlaces; no descarga ni modifica archivos.</li>
+          <li>· La cuenta es la que autorizaste en el workspace. Para usar otra hay que reconectarla.</li>
+          <li>· Si un archivo no aparece, puede estar fuera de los drives autorizados o en la papelera.</li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 function BackupPanel({
   worldId,
   steps,
@@ -2595,7 +2844,7 @@ function BackupPanel({
       <div className="panel border-warning/30 bg-warning/5 p-4">
         <p className="text-xs font-semibold text-foreground">Limitaciones que no se pueden saltar</p>
         <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-muted-foreground">
-          <li>· No tengo acceso a tu Drive ni puedo iniciar sesión por ti.</li>
+          <li>· El portal lee tu Drive con la cuenta autorizada; no puede iniciar sesión por ti.</li>
           <li>· Takeout entrega lotes comprimidos; puede tardar horas o días.</li>
           <li>· Docs, Sheets y Slides se exportan: el formato puede cambiar.</li>
           <li>· Los atajos no se copian como archivo; apuntan a otro documento.</li>
@@ -2644,7 +2893,7 @@ function LimitsPanel({ openTasks }: { openTasks: number }) {
     },
     {
       label: "Sincronización externa",
-      value: "Ninguna. Base44, Hércules y Drive se abren; no se leen sus datos sin API autorizada.",
+      value: "Drive sí se lee con la cuenta autorizada. Base44 y Hércules se abren; sus datos no se leen sin API propia.",
     },
     {
       label: "Saldo de créditos",

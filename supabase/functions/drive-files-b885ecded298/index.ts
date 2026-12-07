@@ -5,8 +5,8 @@ const corsHeaders = {
 };
 
 const GATEWAY = "https://api.enter.pro/code/api/v1/edge-function/connectors/operations";
-const OP_FIND = "ddf010bf-5b43-4683-b97f-e000b8991caf";
-const OP_ABOUT = "dfbe0873-d142-4482-93b4-e16b0434a173";
+const OP_FIND = "efe830e3-6bd6-43b7-8012-5d8774481dbb";
+const OP_ABOUT = "0327086d-7caa-479f-9fbe-37c29a311af5";
 const PROJECT_ID = "b885ecded2984585bf8fd1af79255be1";
 const FALLBACK_URL = "https://spb-t4n79jd9zs5d500d.supabase.opentrust.net";
 const FALLBACK_ANON =
@@ -103,7 +103,21 @@ Deno.serve(async (req) => {
       if (!result.ok) {
         return json({ error: "Drive no respondió.", detail: result.payload }, 502);
       }
-      return json({ ok: true, data: result.payload });
+      const raw = result.payload as { data?: Record<string, unknown> };
+      const info = (raw?.data ?? {}) as {
+        user?: { emailAddress?: string; displayName?: string; photoLink?: string };
+        storageQuota?: { usage?: string; limit?: string };
+      };
+      return json({
+        ok: true,
+        account: {
+          email: info.user?.emailAddress ?? null,
+          name: info.user?.displayName ?? null,
+          photo: info.user?.photoLink ?? null,
+          usage: info.storageQuota?.usage ? Number(info.storageQuota.usage) : null,
+          limit: info.storageQuota?.limit ? Number(info.storageQuota.limit) : null,
+        },
+      });
     }
 
     if (action === "list") {
