@@ -147,6 +147,7 @@ export default function NucleoCentral() {
   const { data: attachmentRows } = useAttachments(coreConversation?.id);
   const saveDocument = useSaveDocument();
   const saveTask = useSaveTask();
+  const saveAgreement = useSaveAgreement();
 
   const [searchParams] = useSearchParams();
   const initialTab = TABS.some((entry) => entry.id === searchParams.get("tab"))
