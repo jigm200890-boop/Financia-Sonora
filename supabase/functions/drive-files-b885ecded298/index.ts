@@ -131,14 +131,17 @@ Deno.serve(async (req) => {
           ? body.orderBy.trim()
           : "modifiedTime desc";
 
-      const result = await callOperation(OP_FIND, token, {
-        q: query,
-        pageSize,
-        orderBy,
-        corpora: "allDrives",
-        includeItemsFromAllDrives: true,
-        supportsAllDrives: true,
-      });
+      const corporaRaw = typeof body?.corpora === "string" ? body.corpora : "allDrives";
+      const corpora = ["user", "drive", "domain", "allDrives"].includes(corporaRaw)
+        ? corporaRaw
+        : "allDrives";
+      const input: Record<string, unknown> = { q: query, pageSize, orderBy, corpora };
+      if (corpora !== "user") {
+        input.includeItemsFromAllDrives = true;
+        input.supportsAllDrives = true;
+      }
+
+      const result = await callOperation(OP_FIND, token, input);
 
       if (!result.ok) {
         return json({ error: "Drive no respondió.", detail: result.payload }, 502);

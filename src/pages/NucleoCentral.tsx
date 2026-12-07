@@ -2544,20 +2544,33 @@ function DrivePanel() {
   const [files, setFiles] = useState<DriveFile[]>([]);
   const [account, setAccount] = useState<DriveAccount | null>(null);
   const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<"all" | "shared">("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [loadedOnce, setLoadedOnce] = useState(false);
 
-  const load = useCallback(async (term: string) => {
+  const load = useCallback(async (term: string, nextScope: "all" | "shared") => {
     setLoading(true);
     setError(null);
     setErrorCode(null);
     const clean = term.trim().replace(/'/g, " ");
-    const q = clean ? `name contains '${clean}' and trashed = false` : "trashed = false";
+    const q =
+      nextScope === "shared"
+        ? clean
+          ? `sharedWithMe = true and name contains '${clean}'`
+          : "sharedWithMe = true"
+        : clean
+          ? `name contains '${clean}' and trashed = false`
+          : "trashed = false";
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("drive-files", {
-        body: { action: "list", query: q, pageSize: 30 },
+        body: {
+          action: "list",
+          query: q,
+          pageSize: 30,
+          corpora: nextScope === "shared" ? "user" : "allDrives",
+        },
       });
       if (invokeError) throw invokeError;
       const payload = data as {
@@ -2599,7 +2612,7 @@ function DrivePanel() {
       setLoading(false);
       return;
     }
-    void load("");
+    void load("", "all");
     void supabase.functions
       .invoke("drive-files", { body: { action: "about" } })
       .then(({ data, error: invokeError }) => {
@@ -2645,7 +2658,7 @@ function DrivePanel() {
             size="sm"
             variant="outlineMuted"
             disabled={loading}
-            onClick={() => void load(query)}
+            onClick={() => void load(query, scope)}
           >
             {loading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2667,11 +2680,34 @@ function DrivePanel() {
           </div>
         ) : null}
 
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant={scope === "all" ? "default" : "outlineMuted"}
+            onClick={() => {
+              setScope("all");
+              void load(query, "all");
+            }}
+          >
+            Todos
+          </Button>
+          <Button
+            size="sm"
+            variant={scope === "shared" ? "default" : "outlineMuted"}
+            onClick={() => {
+              setScope("shared");
+              void load(query, "shared");
+            }}
+          >
+            Compartidos conmigo
+          </Button>
+        </div>
+
         <form
           className="mt-4 flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void load(query);
+            void load(query, scope);
           }}
         >
           <Input
@@ -2708,7 +2744,9 @@ function DrivePanel() {
 
         {!loading && !error && files.length === 0 ? (
           <div className="p-6 text-sm text-muted-foreground">
-            No hay archivos que coincidan con la búsqueda.
+            {scope === "shared"
+              ? "No hay archivos compartidos con esta cuenta. Verifica que el acceso se haya dado al correo que aparece arriba."
+              : "No hay archivos que coincidan con la búsqueda."}
           </div>
         ) : null}
 
@@ -2739,7 +2777,7 @@ function DrivePanel() {
         <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-muted-foreground">
           <li>· El portal lee nombres, fechas y enlaces; no descarga ni modifica archivos.</li>
           <li>· La cuenta es la que autorizaste en el workspace. Para usar otra hay que reconectarla.</li>
-          <li>· Si un archivo no aparece, puede estar fuera de los drives autorizados o en la papelera.</li>
+          <li>· Si compartes una carpeta con la cuenta vinculada, aparece en "Compartidos conmigo".</li>
         </ul>
       </div>
     </section>
