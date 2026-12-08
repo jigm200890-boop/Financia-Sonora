@@ -3451,6 +3451,39 @@ export type Database = {
           },
         ]
       }
+      portal_api_keys: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          key_hash: string
+          label: string
+          last_used_at: string | null
+          revoked_at: string | null
+          scopes: string[]
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          key_hash: string
+          label: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+          scopes?: string[]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          key_hash?: string
+          label?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+          scopes?: string[]
+        }
+        Relationships: []
+      }
       portal_apps: {
         Row: {
           app_url: string | null
@@ -4257,6 +4290,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      portal_api_exec: {
+        Args: { p_action: string; p_key_hash: string; p_payload?: Json }
+        Returns: Json
+      }
       portal_can_edit: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -4331,7 +4368,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_10_30: {
+      messages_2026_12_05: {
         Row: {
           event: string | null
           extension: string
@@ -4364,7 +4401,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_01: {
+      messages_2026_12_06: {
         Row: {
           event: string | null
           extension: string
@@ -4397,7 +4434,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_02: {
+      messages_2026_12_07: {
         Row: {
           event: string | null
           extension: string
@@ -4430,7 +4467,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_03: {
+      messages_2026_12_08: {
         Row: {
           event: string | null
           extension: string
@@ -4463,40 +4500,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_04: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_11_05: {
+      messages_2026_12_09: {
         Row: {
           event: string | null
           extension: string

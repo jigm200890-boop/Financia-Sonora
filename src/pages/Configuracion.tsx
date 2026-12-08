@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useAgents, useApps, useCheckLogs, useProfiles, useTasks } from "@/hooks/use-portal-data";
 import { PageHeader, SectionTitle, StatCard } from "@/components/portal/layout-bits";
 import { RoleBadge } from "@/components/portal/badges";
+import { ApiKeysPanel } from "@/components/portal/api-keys-panel";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/hooks/use-theme";
 import { CHECK_RESULT_META, formatDateTime } from "@/lib/portal-ui";
@@ -107,6 +108,8 @@ export default function Configuracion() {
           ))}
         </div>
       </section>
+
+      {isAdmin ? <ApiKeysPanel /> : null}
 
       <section>
         <SectionTitle title="Registro de verificaciones" count={(logs ?? []).length} />

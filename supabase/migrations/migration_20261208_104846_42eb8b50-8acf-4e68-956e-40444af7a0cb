@@ -1,0 +1,134 @@
+create table if not exists public.portal_api_keys (
+  id uuid primary key default gen_random_uuid(),
+  label text not null,
+  key_hash text not null unique,
+  scopes text[] not null default array['read','write']::text[],
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+
+alter table public.portal_api_keys enable row level security;
+
+drop policy if exists portal_api_keys_admin_read on public.portal_api_keys;
+create policy portal_api_keys_admin_read on public.portal_api_keys
+  for select using (public.portal_is_admin());
+
+drop policy if exists portal_api_keys_admin_insert on public.portal_api_keys;
+create policy portal_api_keys_admin_insert on public.portal_api_keys
+  for insert with check (public.portal_is_admin());
+
+drop policy if exists portal_api_keys_admin_update on public.portal_api_keys;
+create policy portal_api_keys_admin_update on public.portal_api_keys
+  for update using (public.portal_is_admin()) with check (public.portal_is_admin());
+
+drop policy if exists portal_api_keys_admin_delete on public.portal_api_keys;
+create policy portal_api_keys_admin_delete on public.portal_api_keys
+  for delete using (public.portal_is_admin());
+
+create or replace function public.portal_api_exec(
+  p_key_hash text,
+  p_action text,
+  p_payload jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_key public.portal_api_keys%rowtype;
+  v_data jsonb;
+  v_write boolean;
+begin
+  select * into v_key
+    from public.portal_api_keys
+   where key_hash = lower(coalesce(p_key_hash, ''))
+     and revoked_at is null
+   limit 1;
+
+  if v_key.id is null then
+    return jsonb_build_object('ok', false, 'error', 'invalid_key');
+  end if;
+
+  update public.portal_api_keys set last_used_at = now() where id = v_key.id;
+  v_write := 'write' = any(v_key.scopes);
+
+  if p_action = 'ping' then
+    return jsonb_build_object('ok', true, 'data', jsonb_build_object('portal', 'Financia Sonora', 'version', 1));
+  elsif p_action = 'overview' then
+    select jsonb_build_object(
+      'apps', (select count(*) from public.portal_apps),
+      'agents', (select count(*) from public.portal_agents),
+      'documents', (select count(*) from public.portal_knowledge_items),
+      'open_tasks', (select count(*) from public.portal_tasks where status <> 'hecha'),
+      'worlds', (select count(*) from public.portal_worlds)
+    ) into v_data;
+    return jsonb_build_object('ok', true, 'data', v_data);
+  elsif p_action = 'apps.list' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', a.id, 'name', a.name, 'platform', a.platform,
+      'status', a.status, 'url', a.app_url, 'owner', a.owner_account
+    ) order by a.sort_order), '[]'::jsonb)
+      into v_data
+      from public.portal_apps a;
+    return jsonb_build_object('ok', true, 'data', v_data);
+  elsif p_action = 'agents.list' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', g.id, 'name', g.name, 'model', g.model,
+      'status', g.status, 'uses_knowledge', g.uses_knowledge
+    ) order by g.sort_order), '[]'::jsonb)
+      into v_data
+      from public.portal_agents g;
+    return jsonb_build_object('ok', true, 'data', v_data);
+  elsif p_action = 'knowledge.search' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', k.id, 'name', k.name, 'world_id', k.world_id,
+      'snippet', left(coalesce(k.content, ''), 600)
+    ) order by k.updated_at desc), '[]'::jsonb)
+      into v_data
+      from (
+        select * from public.portal_knowledge_items k2
+         where coalesce(p_payload->>'q', '') = ''
+            or k2.name ilike '%' || (p_payload->>'q') || '%'
+            or coalesce(k2.content, '') ilike '%' || (p_payload->>'q') || '%'
+         order by k2.updated_at desc
+         limit 10
+      ) k;
+    return jsonb_build_object('ok', true, 'data', v_data);
+  elsif p_action = 'knowledge.create' then
+    if not v_write then
+      return jsonb_build_object('ok', false, 'error', 'read_only_key');
+    end if;
+    insert into public.portal_knowledge_items (name, content, world_id, kind, access_mode)
+    values (
+      coalesce(nullif(p_payload->>'name', ''), 'Documento sin título'),
+      p_payload->>'content',
+      nullif(p_payload->>'world_id', '')::uuid,
+      'note',
+      'world'
+    )
+    returning jsonb_build_object('id', id, 'name', name) into v_data;
+    return jsonb_build_object('ok', true, 'data', v_data);
+  elsif p_action = 'task.create' then
+    if not v_write then
+      return jsonb_build_object('ok', false, 'error', 'read_only_key');
+    end if;
+    insert into public.portal_tasks (title, description, status, priority)
+    values (
+      coalesce(nullif(p_payload->>'title', ''), 'Tarea sin título'),
+      p_payload->>'description',
+      coalesce(nullif(p_payload->>'status', ''), 'pendiente'),
+      coalesce(nullif(p_payload->>'priority', ''), 'media')
+    )
+    returning jsonb_build_object('id', id, 'title', title) into v_data;
+    return jsonb_build_object('ok', true, 'data', v_data);
+  end if;
+
+  return jsonb_build_object('ok', false, 'error', 'unknown_action');
+end;
+$$;
+
+revoke all on function public.portal_api_exec(text, text, jsonb) from public;
+grant execute on function public.portal_api_exec(text, text, jsonb) to anon, authenticated;

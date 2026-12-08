@@ -1,0 +1,2 @@
+delete from public.portal_tasks where id = '8981dc1d-927e-479f-a36e-b0c151a04c41';
+update public.portal_api_keys set revoked_at = now() where id = 'fecc0c5a-228e-4020-a033-987a85a189a7';
