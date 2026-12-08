@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 640" width="1320" height="640" font-family="Inter, 'Segoe UI', Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <rect width="1320" height="640" fill="#f7f7f5"/>
+
+  <!-- Cabecera -->
+  <rect x="450" y="18" width="340" height="86" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="620" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="#111">CENTRO DE TRABAJO ÚNICO</text>
+  <text x="620" y="60" text-anchor="middle" font-size="9.5" fill="#374151">JESÚS · IAS · MATRIZ · LIA</text>
+  <text x="620" y="76" text-anchor="middle" font-size="9" fill="#6b7280">conocimiento · proyectos · ideas</text>
+  <text x="620" y="92" text-anchor="middle" font-size="9" fill="#6b7280">compartido</text>
+
+  <rect x="850" y="38" width="170" height="52" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="935" y="69" text-anchor="middle" font-size="11" font-weight="600" fill="#111">CONOCIMIENTO</text>
+  <line x1="790" y1="64" x2="850" y2="64" stroke="#1a1a1a" stroke-width="1.2"/>
+
+  <!-- Línea principal -->
+  <line x1="120" y1="140" x2="1200" y2="140" stroke="#1a1a1a" stroke-width="1.4"/>
+  <line x1="620" y1="104" x2="620" y2="140" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="300" y="131" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1f2937">AGENTE IA CLAUDE</text>
+  <text x="940" y="131" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1f2937">AGENTE BASE CHATGPT</text>
+
+  <!-- Hércules -->
+  <line x1="180" y1="140" x2="180" y2="155" stroke="#1a1a1a" stroke-width="1.2"/>
+  <rect x="85" y="155" width="190" height="46" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="180" y="183" text-anchor="middle" font-size="12" font-weight="700" fill="#111">HÉRCULES</text>
+  <line x1="180" y1="201" x2="180" y2="228" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="95" y="230" width="160" height="40" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="175" y="255" text-anchor="middle" font-size="11" font-weight="600" fill="#2563eb">NÚCLEO</text>
+
+  <!-- Tabla Hércules -->
+  <g>
+    <rect x="55" y="290" width="400" height="192" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.2"/>
+    <line x1="55" y1="322" x2="455" y2="322" stroke="#1a1a1a" stroke-width="1"/>
+    <line x1="55" y1="354" x2="455" y2="354" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="55" y1="386" x2="455" y2="386" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="55" y1="418" x2="455" y2="418" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="55" y1="450" x2="455" y2="450" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="175" y1="290" x2="175" y2="482" stroke="#1a1a1a" stroke-width="1"/>
+
+    <text x="65" y="311" font-size="9.5" font-weight="700" fill="#111">PANEL</text>
+    <text x="185" y="311" font-size="9.5" font-weight="700" fill="#111">CENTRO OPERATIVO</text>
+    <text x="185" y="343" font-size="9.5" fill="#2563eb">SISTEMA INTEGRAL ATLAS</text>
+    <text x="65" y="375" font-size="9.5" fill="#374151">MANDO</text>
+    <text x="185" y="375" font-size="9.5" fill="#374151">AGENTE IA</text>
+    <text x="65" y="407" font-size="9.5" fill="#374151">AGENTE</text>
+    <text x="185" y="407" font-size="9.5" fill="#374151">AGENTE BASE44</text>
+    <text x="65" y="439" font-size="9.5" fill="#374151">APPS</text>
+    <text x="185" y="439" font-size="9.5" fill="#374151">GESTIÓN DE CRÉDITOS Y COBRANZA</text>
+    <text x="65" y="471" font-size="9.5" fill="#374151">APPS</text>
+    <text x="185" y="471" font-size="9.5" fill="#374151">PRESTAPRO</text>
+  </g>
+
+  <!-- Núcleo central -->
+  <line x1="620" y1="140" x2="620" y2="160" stroke="#1a1a1a" stroke-width="1.2"/>
+  <rect x="520" y="160" width="200" height="44" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="620" y="187" text-anchor="middle" font-size="11" font-weight="700" fill="#2563eb">NÚCLEO</text>
+
+  <line x1="620" y1="204" x2="620" y2="246" stroke="#1a1a1a" stroke-width="1.2"/>
+  <rect x="470" y="248" width="300" height="44" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="620" y="275" text-anchor="middle" font-size="10" font-weight="600" fill="#111">AGENTES CHATGPT · CLAUDE · BASE44</text>
+
+  <line x1="620" y1="292" x2="620" y2="332" stroke="#1a1a1a" stroke-width="1.2"/>
+  <line x1="620" y1="332" x2="470" y2="332" stroke="#1a1a1a" stroke-width="1.2"/>
+  <line x1="470" y1="332" x2="470" y2="340" stroke="#1a1a1a" stroke-width="1.2"/>
+
+  <rect x="470" y="340" width="250" height="40" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="595" y="365" text-anchor="middle" font-size="9" fill="#111">PÁGINA PORTAL DE PRODUCTOS Y SERVICIOS</text>
+  <rect x="730" y="340" width="70" height="40" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="765" y="365" text-anchor="middle" font-size="9" font-weight="600" fill="#111">WEB</text>
+
+  <line x1="470" y1="380" x2="470" y2="390" stroke="#1a1a1a" stroke-width="1.2"/>
+  <rect x="470" y="390" width="250" height="40" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="595" y="415" text-anchor="middle" font-size="9" fill="#111">SOLICITUD FINANCIA SONORA</text>
+  <rect x="730" y="390" width="90" height="40" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="775" y="415" text-anchor="middle" font-size="9" font-weight="600" fill="#111">SOLICITUD</text>
+
+  <!-- Base44 -->
+  <line x1="1060" y1="140" x2="1060" y2="155" stroke="#1a1a1a" stroke-width="1.2"/>
+  <rect x="960" y="155" width="200" height="46" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="1060" y="183" text-anchor="middle" font-size="12" font-weight="700" fill="#111">BASE44</text>
+  <line x1="1060" y1="201" x2="1060" y2="228" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="980" y="230" width="160" height="40" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.4"/>
+  <text x="1060" y="255" text-anchor="middle" font-size="11" font-weight="600" fill="#2563eb">NÚCLEO</text>
+
+  <!-- Tabla Base44 -->
+  <g>
+    <rect x="865" y="290" width="400" height="224" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.2"/>
+    <line x1="865" y1="322" x2="1265" y2="322" stroke="#1a1a1a" stroke-width="1"/>
+    <line x1="865" y1="354" x2="1265" y2="354" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="865" y1="386" x2="1265" y2="386" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="865" y1="418" x2="1265" y2="418" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="865" y1="450" x2="1265" y2="450" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="865" y1="482" x2="1265" y2="482" stroke="#d1d5db" stroke-width="1"/>
+    <line x1="995" y1="290" x2="995" y2="514" stroke="#1a1a1a" stroke-width="1"/>
+
+    <text x="875" y="311" font-size="9.5" font-weight="700" fill="#111">PANEL</text>
+    <text x="1005" y="311" font-size="9.5" font-weight="700" fill="#111">CENTRO OPERATIVO</text>
+    <text x="875" y="343" font-size="9.5" fill="#2563eb">PORTAL DE ACCESO</text>
+    <text x="1005" y="343" font-size="9.5" fill="#374151">ADMINISTRACIÓN</text>
+    <text x="875" y="375" font-size="9.5" fill="#374151">AGENTE IA</text>
+    <text x="1005" y="375" font-size="9.5" fill="#374151">MANDO</text>
+    <text x="875" y="407" font-size="9.5" fill="#374151">AGENTE BASE44</text>
+    <text x="1005" y="407" font-size="9.5" fill="#374151">AGENTE</text>
+    <text x="875" y="439" font-size="9.5" fill="#374151">COBRANZA</text>
+    <text x="1005" y="439" font-size="9.5" fill="#374151">APPS</text>
+    <text x="875" y="471" font-size="9.5" fill="#374151">PRESTA CORE (FLOW)</text>
+    <text x="1005" y="471" font-size="9.5" fill="#374151">APPS</text>
+    <text x="875" y="503" font-size="9.5" fill="#374151">PANEL FINANCIERO</text>
+    <text x="1005" y="503" font-size="9.5" fill="#374151">APPS</text>
+  </g>
+
+  <!-- Notas -->
+  <text x="55" y="560" font-size="9" fill="#6b7280">Las dos plataformas se reflejan: mismo panel, mando, agente y apps en cada núcleo.</text>
+  <text x="55" y="578" font-size="9" fill="#6b7280">El núcleo central reúne los agentes y sostiene la cara pública: web y solicitud.</text>
+  <text x="55" y="596" font-size="9" fill="#6b7280">El portal de acceso único es la capa de mando, no una app de Base44.</text>
+</svg>

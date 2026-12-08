@@ -20,6 +20,7 @@ import {
   Lock,
   MessageSquare,
   Mic,
+  Network,
   Paperclip,
   Pencil,
   Plus,
@@ -101,6 +102,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { id: "mesa", label: "Mesa de trabajo", icon: MessageSquare },
   { id: "limpio", label: "Núcleo limpio", icon: Table2 },
+  { id: "arquitectura", label: "Arquitectura", icon: Network },
   { id: "identidad", label: "Identidad", icon: Fingerprint },
   { id: "acuerdos", label: "Acuerdos", icon: ShieldCheck },
   { id: "objetivos", label: "Objetivos", icon: Target },
@@ -1153,6 +1155,30 @@ export default function NucleoCentral() {
             </div>
           </aside>
         </div>
+      ) : null}
+
+      {tab === "arquitectura" ? (
+        <section className="space-y-3">
+          <div className="panel overflow-x-auto p-3">
+            <img
+              src="/arquitectura-financia-sonora.svg"
+              alt="Diagrama de arquitectura de Financia Sonora: centro de trabajo único, núcleo central, Hércules y Base44"
+              className="w-full min-w-[900px]"
+            />
+          </div>
+          <div className="panel flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
+              Versión corregida del diagrama: mismo esqueleto, con el portal de acceso único en su
+              lugar real, «WEB» en vez de «WEP» y PrestaPro frente a PrestaCore.
+            </p>
+            <Button asChild size="sm" variant="outlineMuted">
+              <a href="/arquitectura-financia-sonora.svg" download>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+                Descargar SVG
+              </a>
+            </Button>
+          </div>
+        </section>
       ) : null}
 
       {tab === "limpio" ? <CleanCorePanel /> : null}
