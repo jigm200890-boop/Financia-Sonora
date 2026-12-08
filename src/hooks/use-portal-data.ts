@@ -106,6 +106,22 @@ export function useDeleteApp() {
   });
 }
 
+export function useSyncLlavero() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("llavero-sync", {
+        body: { action: "sync" },
+      });
+      if (error) throw new Error(error.message ?? "No se pudo sincronizar el Llavero.");
+      const payload = data as { ok?: boolean; imported?: number; error?: string };
+      if (!payload?.ok) throw new Error(payload?.error ?? "No se pudo sincronizar el Llavero.");
+      return payload.imported ?? 0;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.apps }),
+  });
+}
+
 export type CheckResponse = {
   result: CheckResult;
   detail: string;

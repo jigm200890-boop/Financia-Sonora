@@ -3,7 +3,7 @@ import { ExternalLink, LayoutGrid, Loader2, Plus, RefreshCw, Search, SlidersHori
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/auth-context";
-import { useApps, useDeleteApp, useVerifyTarget } from "@/hooks/use-portal-data";
+import { useApps, useDeleteApp, useSyncLlavero, useVerifyTarget } from "@/hooks/use-portal-data";
 import { PageHeader, SectionTitle, EmptyState } from "@/components/portal/layout-bits";
 import { AppCard } from "@/components/portal/app-card";
 import { AppFormDialog } from "@/components/portal/app-form-dialog";
@@ -27,6 +27,7 @@ export default function Aplicaciones() {
   const { data: apps, isLoading } = useApps();
   const verify = useVerifyTarget();
   const deleteApp = useDeleteApp();
+  const sync = useSyncLlavero();
 
   const [search, setSearch] = useState("");
   const [platform, setPlatform] = useState(ALL);
@@ -119,6 +120,20 @@ export default function Aplicaciones() {
     return order.map((category) => ({ category, items: map.get(category) ?? [] }));
   }, [filtered]);
 
+  async function handleSync() {
+    const total = (apps ?? []).length;
+    const confirmed = window.confirm(
+      `Esto reemplazará las ${total} aplicaciones del portal por las del Llavero.\n\nSi el Llavero no responde o no devuelve apps, no se borra nada. ¿Continuar?`,
+    );
+    if (!confirmed) return;
+    try {
+      const imported = await sync.mutateAsync();
+      toast.success(`${imported} aplicaciones importadas desde el Llavero`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo sincronizar.");
+    }
+  }
+
   async function handleVerify(app: AppRow) {
     if (!app.app_url) {
       toast.warning("Esta ficha no tiene URL registrada.");
@@ -149,15 +164,25 @@ export default function Aplicaciones() {
         description="Todas las apps y webs del ecosistema, aunque vivan en plataformas y cuentas distintas. El estado se confirma verificando el enlace real."
       >
         {canEdit ? (
-          <Button
-            onClick={() => {
-              setEditingApp(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Nueva aplicación
-          </Button>
+          <>
+            <Button variant="outlineMuted" onClick={() => void handleSync()} disabled={sync.isPending}>
+              {sync.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              Sincronizar desde Llavero
+            </Button>
+            <Button
+              onClick={() => {
+                setEditingApp(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Nueva aplicación
+            </Button>
+          </>
         ) : null}
       </PageHeader>
 
