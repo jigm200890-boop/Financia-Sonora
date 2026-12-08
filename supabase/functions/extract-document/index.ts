@@ -116,7 +116,7 @@ function resolveGoogleLink(target: URL): { url: string; fileName: string; mimeTy
   const fileId = path.match(/\/file\/d\/([^/]+)/)?.[1];
   if (fileId) {
     return {
-      url: `https://drive.google.com/uc?export=download&id=${fileId}`,
+      url: `https://drive.usercontent.google.com/download?id=${fileId}&export=download&confirm=t`,
       fileName: fileId,
       mimeType: "",
     };
@@ -125,8 +125,36 @@ function resolveGoogleLink(target: URL): { url: string; fileName: string; mimeTy
   const openId = target.searchParams.get("id");
   if (openId && (path === "/open" || path === "/uc")) {
     return {
-      url: `https://drive.google.com/uc?export=download&id=${openId}`,
+      url: `https://drive.usercontent.google.com/download?id=${openId}&export=download&confirm=t`,
       fileName: openId,
+      mimeType: "",
+    };
+  }
+
+  // Documentos publicados en la web (/d/e/...), el formato que da "Publicar en la web".
+  const pubDoc = path.match(/\/document\/d\/e\/([^/]+)/)?.[1];
+  if (pubDoc) {
+    return {
+      url: `https://docs.google.com/document/d/e/${pubDoc}/pub?output=txt`,
+      fileName: `${pubDoc}.txt`,
+      mimeType: "text/plain",
+    };
+  }
+
+  const pubSheet = path.match(/\/spreadsheets\/d\/e\/([^/]+)/)?.[1];
+  if (pubSheet) {
+    return {
+      url: `https://docs.google.com/spreadsheets/d/e/${pubSheet}/pub?output=csv`,
+      fileName: `${pubSheet}.csv`,
+      mimeType: "text/csv",
+    };
+  }
+
+  const pubSlides = path.match(/\/presentation\/d\/e\/([^/]+)/)?.[1];
+  if (pubSlides) {
+    return {
+      url: `https://docs.google.com/presentation/d/e/${pubSlides}/pub?start=false`,
+      fileName: `${pubSlides}`,
       mimeType: "",
     };
   }
@@ -215,6 +243,20 @@ async function detectKind(buffer: ArrayBuffer, mimeType: string, fileName: strin
   return "txt";
 }
 
+function googleAccessError(html: string): string | null {
+  const lower = html.toLowerCase();
+  const blocked =
+    lower.includes("accounts.google.com/servicelogin") ||
+    lower.includes("accounts.google.com/signin") ||
+    lower.includes("you need access") ||
+    lower.includes("necesitas acceso") ||
+    lower.includes("request access") ||
+    lower.includes("solicitar acceso") ||
+    lower.includes("sign in - google accounts");
+  if (!blocked) return null;
+  return "El archivo no está público. En Drive, cambia el acceso a «Cualquier persona con el enlace» y vuelve a intentarlo.";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -278,7 +320,12 @@ Deno.serve(async (req) => {
     } else if (kind === "txt" || kind === "md" || kind === "json") {
       result = { text: new TextDecoder().decode(buffer), detail: "Texto plano" };
     } else if (kind === "html") {
-      result = extractHtml(new TextDecoder().decode(buffer));
+      const html = new TextDecoder().decode(buffer);
+      const blocked = googleAccessError(html);
+      if (blocked && (google || target.hostname.endsWith("google.com"))) {
+        return json({ error: blocked }, 422);
+      }
+      result = extractHtml(html);
     } else {
       return json(
         { error: "Formato no soportado para lectura. Usa PDF, Word, Excel, PowerPoint o TXT." },
