@@ -1,0 +1,1 @@
+update public.portal_api_keys set revoked_at = now() where id = '74da5bbf-fea5-4d64-9e7d-50c34b02ad5d';

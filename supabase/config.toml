@@ -2,3 +2,6 @@ project_id = "spb-t4n79jd9zs5d500d"
 
 [functions.portal-api-b885ecded298]
 verify_jwt = false
+
+[functions.portal-mcp-b885ecded298]
+verify_jwt = false

@@ -17,6 +17,8 @@ import { formatDateTime } from "@/lib/portal-ui";
 
 const ENDPOINT =
   "https://spb-t4n79jd9zs5d500d.supabase.opentrust.net/functions/v1/portal-api-b885ecded298";
+const MCP_ENDPOINT =
+  "https://spb-t4n79jd9zs5d500d.supabase.opentrust.net/functions/v1/portal-mcp-b885ecded298";
 
 type ApiKeyRow = {
   id: string;
@@ -47,6 +49,7 @@ export function ApiKeysPanel() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [label, setLabel] = useState("Claude");
+  const [scope, setScope] = useState<"read" | "write">("read");
   const [revealed, setRevealed] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -76,7 +79,7 @@ export function ApiKeysPanel() {
       const { error } = await supabase.from("portal_api_keys").insert({
         label: clean,
         key_hash: hash,
-        scopes: ["read", "write"],
+        scopes: scope === "write" ? ["read", "write"] : ["read"],
       });
       if (error) throw error;
       setRevealed(raw);
@@ -151,6 +154,22 @@ export function ApiKeysPanel() {
               className="mt-1"
             />
           </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant={scope === "read" ? "default" : "outlineMuted"}
+              onClick={() => setScope("read")}
+            >
+              Solo lectura
+            </Button>
+            <Button
+              size="sm"
+              variant={scope === "write" ? "default" : "outlineMuted"}
+              onClick={() => setScope("write")}
+            >
+              Lectura y escritura
+            </Button>
+          </div>
           <Button onClick={() => void createKey()} disabled={creating}>
             {creating ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -182,7 +201,8 @@ export function ApiKeysPanel() {
                   <p className="text-sm text-foreground">{key.label}</p>
                   <p className="text-[11px] text-muted-foreground">
                     Creada {formatDateTime(key.created_at)} ·{" "}
-                    {key.last_used_at ? `Último uso ${formatDateTime(key.last_used_at)}` : "Sin uso"}
+                    {key.last_used_at ? `Último uso ${formatDateTime(key.last_used_at)}` : "Sin uso"}{" "}
+                    · {key.scopes.includes("write") ? "Lectura y escritura" : "Solo lectura"}
                   </p>
                 </div>
                 <span
@@ -211,10 +231,30 @@ export function ApiKeysPanel() {
         </div>
 
         <div className="mt-4 rounded-lg border border-border/60 bg-muted/30 p-3">
-          <p className="text-[11px] font-semibold text-foreground">Cómo se usa</p>
+          <p className="text-[11px] font-semibold text-foreground">Conector MCP para Claude</p>
+          <p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">
+            {MCP_ENDPOINT}?key=TU_LLAVE
+          </p>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+            En Claude, abre Configuración → Conectores → Agregar conector personalizado y pega esa
+            dirección completa. Herramientas: <span className="text-foreground">portal_overview</span>,{" "}
+            <span className="text-foreground">portal_list_apps</span>,{" "}
+            <span className="text-foreground">portal_list_agents</span>,{" "}
+            <span className="text-foreground">portal_search_knowledge</span>,{" "}
+            <span className="text-foreground">portal_create_document</span>,{" "}
+            <span className="text-foreground">portal_create_task</span>.
+          </p>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+            Las dos últimas escriben y exigen <span className="text-foreground">confirm: true</span>{" "}
+            además de una llave con escritura.
+          </p>
+        </div>
+
+        <div className="mt-3 rounded-lg border border-border/60 bg-muted/30 p-3">
+          <p className="text-[11px] font-semibold text-foreground">API REST</p>
           <p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">{ENDPOINT}</p>
           <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-            Acciones disponibles: <span className="text-foreground">ping</span>,{" "}
+            Acciones: <span className="text-foreground">ping</span>,{" "}
             <span className="text-foreground">overview</span>,{" "}
             <span className="text-foreground">apps.list</span>,{" "}
             <span className="text-foreground">agents.list</span>,{" "}
@@ -224,8 +264,8 @@ export function ApiKeysPanel() {
           </p>
           <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-warning">
             <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
-            La llave opera con permisos de dueño. No la compartas ni la pegues en el chat; si se
-            filtra, revócala y crea otra.
+            Con escritura, la llave opera con permisos de dueño. No la compartas ni la pegues en el
+            chat; si se filtra, revócala y crea otra.
           </p>
         </div>
       </div>

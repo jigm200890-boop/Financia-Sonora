@@ -1,0 +1,255 @@
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-api-key, content-type, mcp-session-id",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const SUPABASE_URL =
+  Deno.env.get("SUPABASE_URL") ?? "https://spb-t4n79jd9zs5d500d.supabase.opentrust.net";
+const ANON =
+  Deno.env.get("SUPABASE_ANON_KEY") ??
+  "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiIsInJlZiI6InNwYi10NG43OWpkOXpzNWQ1MDBkIiwiaXNzIjoic3VwYWJhc2UiLCJpYXQiOjE3OTMwOTgwNjEsImV4cCI6MjEwODY3NDA2MX0.2DrVaZS1793EHfgmhHHGGm9xOV7dB0NY7ZCNUvniqWM";
+
+const SERVER_INFO = { name: "Financia Sonora", version: "1.0.0" };
+
+type Tool = {
+  name: string;
+  description: string;
+  action: string;
+  write: boolean;
+  inputSchema: Record<string, unknown>;
+};
+
+const TOOLS: Tool[] = [
+  {
+    name: "portal_overview",
+    description:
+      "Resumen del portal: número de aplicaciones, agentes, documentos, mundos y tareas abiertas.",
+    action: "overview",
+    write: false,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "portal_list_apps",
+    description: "Lista las aplicaciones registradas con plataforma, estado, URL y cuenta dueña.",
+    action: "apps.list",
+    write: false,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "portal_list_agents",
+    description: "Lista los agentes del portal con su modelo, estado y si usan el conocimiento.",
+    action: "agents.list",
+    write: false,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "portal_search_knowledge",
+    description:
+      "Busca en la biblioteca del portal por nombre o contenido y devuelve hasta 10 fragmentos.",
+    action: "knowledge.search",
+    write: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Texto a buscar. Vacío devuelve los más recientes." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "portal_create_document",
+    description:
+      "Crea un documento en la biblioteca. Requiere una llave con escritura y confirm: true.",
+    action: "knowledge.create",
+    write: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Título del documento." },
+        content: { type: "string", description: "Texto completo del documento." },
+        world_id: { type: "string", description: "Id del mundo destino (opcional)." },
+        confirm: { type: "boolean", description: "Debe ser true para ejecutar la escritura." },
+      },
+      required: ["name", "content", "confirm"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "portal_create_task",
+    description: "Crea una tarea. Requiere una llave con escritura y confirm: true.",
+    action: "task.create",
+    write: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Título de la tarea." },
+        description: { type: "string", description: "Detalle (opcional)." },
+        priority: { type: "string", enum: ["alta", "media", "baja"] },
+        confirm: { type: "boolean", description: "Debe ser true para ejecutar la escritura." },
+      },
+      required: ["title", "confirm"],
+      additionalProperties: false,
+    },
+  },
+];
+
+function json(payload: unknown, status = 200, extra: Record<string, string> = {}) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json", ...extra },
+  });
+}
+
+function rpcResult(id: unknown, result: unknown) {
+  return json({ jsonrpc: "2.0", id, result });
+}
+
+function rpcError(id: unknown, code: number, message: string) {
+  return json({ jsonrpc: "2.0", id, error: { code, message } });
+}
+
+async function hashKey(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function runAction(keyHash: string, action: string, payload: Record<string, unknown>) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/portal_api_exec`, {
+    method: "POST",
+    headers: {
+      apikey: ANON,
+      Authorization: `Bearer ${ANON}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_key_hash: keyHash, p_action: action, p_payload: payload }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const text = await response.text();
+  try {
+    return JSON.parse(text) as { ok?: boolean; data?: unknown; error?: string };
+  } catch {
+    return { ok: false, error: text || "rpc_failed" };
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") {
+    return json({ ok: false, error: "Usa POST con JSON-RPC." }, 405, { Allow: "POST" });
+  }
+
+  try {
+    const url = new URL(req.url);
+    const authorization = req.headers.get("authorization") ?? "";
+    const bearer = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
+    const key = (req.headers.get("x-api-key") || bearer || url.searchParams.get("key") || "").trim();
+    if (!key) {
+      return json({ ok: false, error: "missing_key" }, 401);
+    }
+
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }, 400);
+    }
+
+    const id = (body as { id?: unknown }).id ?? null;
+    const method = (body as { method?: string }).method ?? "";
+    const params = ((body as { params?: Record<string, unknown> }).params ?? {}) as Record<
+      string,
+      unknown
+    >;
+
+    const keyHash = await hashKey(key);
+
+    if (method === "initialize") {
+      const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
+      return json(
+        {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            protocolVersion: requested || "2025-06-18",
+            capabilities: { tools: { listChanged: false } },
+            serverInfo: SERVER_INFO,
+            instructions:
+              "Portal de Financia Sonora. Consulta primero portal_overview. Las escrituras exigen confirm: true y una llave con permiso de escritura.",
+          },
+        },
+        200,
+        { "Mcp-Session-Id": crypto.randomUUID() },
+      );
+    }
+
+    if (method === "notifications/initialized" || method === "notifications/cancelled") {
+      return new Response(null, { status: 202, headers: corsHeaders });
+    }
+
+    if (method === "ping") {
+      return rpcResult(id, {});
+    }
+
+    if (method === "tools/list") {
+      return rpcResult(id, {
+        tools: TOOLS.map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          inputSchema: tool.inputSchema,
+        })),
+      });
+    }
+
+    if (method === "tools/call") {
+      const name = typeof params.name === "string" ? params.name : "";
+      const args = (params.arguments ?? {}) as Record<string, unknown>;
+      const tool = TOOLS.find((entry) => entry.name === name);
+      if (!tool) {
+        return rpcError(id, -32602, `Herramienta desconocida: ${name}`);
+      }
+
+      if (tool.write && args.confirm !== true) {
+        return rpcResult(id, {
+          content: [
+            {
+              type: "text",
+              text: `La operación "${tool.name}" escribe en el portal. Vuelve a llamarla con confirm: true cuando el usuario lo autorice.`,
+            },
+          ],
+          isError: true,
+        });
+      }
+
+      const payload: Record<string, unknown> = { ...args };
+      delete payload.confirm;
+
+      const result = await runAction(keyHash, tool.action, payload);
+      if (!result.ok) {
+        const message =
+          result.error === "invalid_key"
+            ? "Llave inválida o revocada."
+            : result.error === "read_only_key"
+              ? "Esta llave es de solo lectura; no puede escribir."
+              : `Error: ${result.error ?? "desconocido"}`;
+        return rpcResult(id, { content: [{ type: "text", text: message }], isError: true });
+      }
+
+      return rpcResult(id, {
+        content: [{ type: "text", text: JSON.stringify(result.data ?? null, null, 2) }],
+        isError: false,
+      });
+    }
+
+    return rpcError(id, -32601, `Método no soportado: ${method}`);
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.name === "TimeoutError"
+          ? "La operación tardó demasiado."
+          : error.message
+        : "Error inesperado.";
+    console.error("portal-mcp error", message);
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32603, message } }, 500);
+  }
+});
