@@ -40,6 +40,7 @@ import {
   useSetItemAccess,
   useWorldDocumentGrants,
   useDocumentSearch,
+  useExtractKnowledgeText,
   logDocumentEvent,
   useKnowledgeItems,
   useKnowledgeVersions,
@@ -109,6 +110,7 @@ export default function Conocimiento() {
   const saveDocument = useSaveDocument();
   const deleteItem = useDeleteItem();
   const uploadFile = useUploadKnowledgeFile();
+  const extractText = useExtractKnowledgeText();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [selectedWorld, setSelectedWorld] = useState<string>(
@@ -197,6 +199,29 @@ export default function Conocimiento() {
     if (selectedFolder === ALL || selectedFolder === ROOT) return [];
     return buildPath(folders ?? [], selectedFolder);
   }, [folders, selectedFolder]);
+
+  const pendingExtract = useMemo(
+    () =>
+      (items ?? []).filter(
+        (item) => item.kind === "file" && item.storage_path && !(item.content ?? "").trim(),
+      ),
+    [items],
+  );
+
+  async function extractPending() {
+    let done = 0;
+    for (const item of pendingExtract) {
+      try {
+        await extractText.mutateAsync(item);
+        done += 1;
+      } catch (error) {
+        toast.error(
+          `${item.name}: ${error instanceof Error ? error.message : "no se pudo leer"}`,
+        );
+      }
+    }
+    if (done > 0) toast.success(`Texto extraído en ${done} archivo(s).`);
+  }
 
   const visibleItems = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -381,6 +406,20 @@ export default function Conocimiento() {
               )}
               Subir archivo
             </Button>
+            {pendingExtract.length > 0 ? (
+              <Button
+                variant="outlineMuted"
+                onClick={() => void extractPending()}
+                disabled={extractText.isPending}
+              >
+                {extractText.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FileText className="h-4 w-4" />
+                )}
+                Extraer pendientes ({pendingExtract.length})
+              </Button>
+            ) : null}
             <Button
               variant="outlineMuted"
               onClick={() => setFolderDialog(true)}
@@ -763,6 +802,25 @@ export default function Conocimiento() {
                             <Pencil className="mr-2 h-3.5 w-3.5" />
                             {item.kind === "document" ? "Abrir" : "Ver archivo"}
                           </DropdownMenuItem>
+                          {item.kind === "file" ? (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                void extractText
+                                  .mutateAsync(item)
+                                  .then((chars) => toast.success(`Texto extraído: ${chars} caracteres`))
+                                  .catch((error: unknown) =>
+                                    toast.error(
+                                      error instanceof Error
+                                        ? error.message
+                                        : "No se pudo extraer el texto.",
+                                    ),
+                                  )
+                              }
+                            >
+                              <FileText className="mr-2 h-3.5 w-3.5" />
+                              Extraer texto
+                            </DropdownMenuItem>
+                          ) : null}
                           {item.kind === "document" ? (
                             <DropdownMenuItem onClick={() => setHistoryItem(item)}>
                               <History className="mr-2 h-3.5 w-3.5" />

@@ -429,7 +429,61 @@ export function useUploadKnowledgeFile() {
           action: "upload",
           detail: input.file.name,
         });
+
+        // El archivo no sirve de nada si no se puede leer: se extrae el texto
+        // en la misma subida para que búsqueda y agentes lo encuentren.
+        const signed = await supabase.storage.from(KNOWLEDGE_BUCKET).createSignedUrl(path, 900);
+        if (signed.data?.signedUrl) {
+          const extraction = await supabase.functions.invoke("extract-document", {
+            body: {
+              url: signed.data.signedUrl,
+              mimeType: input.file.type,
+              fileName: input.file.name,
+            },
+          });
+          const payload = extraction.data as { text?: string } | null;
+          if (payload?.text) {
+            await supabase
+              .from("portal_knowledge_items")
+              .update({ content: payload.text })
+              .eq("id", data.id);
+          }
+        }
       }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.items }),
+  });
+}
+
+export function useExtractKnowledgeText() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (item: {
+      id: string;
+      name: string;
+      storage_path: string | null;
+      mime_type: string | null;
+    }) => {
+      if (!item.storage_path) throw new Error("El elemento no tiene archivo asociado.");
+      const signed = await supabase.storage
+        .from(KNOWLEDGE_BUCKET)
+        .createSignedUrl(item.storage_path, 900);
+      if (!signed.data?.signedUrl) throw new Error("No se pudo generar el enlace de lectura.");
+      const { data } = await supabase.functions.invoke("extract-document", {
+        body: {
+          url: signed.data.signedUrl,
+          mimeType: item.mime_type,
+          fileName: item.name,
+        },
+      });
+      const payload = data as { text?: string; error?: string } | null;
+      if (!payload?.text) throw new Error(payload?.error ?? "No se pudo extraer texto.");
+      const { error } = await supabase
+        .from("portal_knowledge_items")
+        .update({ content: payload.text })
+        .eq("id", item.id);
+      fail(error);
+      return payload.text.length;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.items }),
   });

@@ -178,10 +178,10 @@ export default function MatrizIA() {
       (worlds ?? []).find((world) => world.id === id)?.name ?? "Mundo";
     let contextIds: string[] = [];
 
-    if (contextWorld !== "none") {
+    {
       const { data: hits } = await supabase.rpc("portal_search_documents", {
         p_query: query,
-        p_world_id: contextWorld,
+        p_world_id: contextWorld === "none" ? null : contextWorld,
         p_limit: 4,
         p_item_ids: null,
       });
@@ -194,7 +194,7 @@ export default function MatrizIA() {
       if (fragments) {
         blocks.push(fragments);
         contextIds = ((hits ?? []) as Array<{ id: string }>).map((hit) => hit.id);
-      } else {
+      } else if (contextWorld !== "none") {
         const { data } = await supabase
           .from("portal_knowledge_items")
           .select("name, content")
