@@ -4,11 +4,13 @@ import {
   Check,
   ListPlus,
   Loader2,
+  Paperclip,
   Plus,
   Send,
   Sparkles,
   Trash2,
   TriangleAlert,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,6 +46,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AGENT_ACCENTS } from "@/lib/portal-ui";
 import { modelLabel } from "@/lib/ai-models";
 import type { AgentRow, MessageRow } from "@/lib/portal-types";
+import { KNOWLEDGE_BUCKET } from "@/lib/portal-types";
 import { cn } from "@/lib/utils";
 
 type PendingMap = Record<string, boolean>;
@@ -69,6 +72,18 @@ const SUGGESTIONS = [
   "Revisa los riesgos de las fichas marcadas como pendientes.",
 ];
 
+function isReadableLink(link: string) {
+  try {
+    const url = new URL(link);
+    if (url.hostname.endsWith("drive.google.com") || url.hostname.endsWith("docs.google.com")) {
+      return true;
+    }
+    return /\.(pdf|docx|xlsx|pptx|txt|md|csv)$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export default function MatrizIA() {
   const { canEdit } = useAuth();
   const { data: agents } = useAgents();
@@ -89,6 +104,9 @@ export default function MatrizIA() {
   const [noteName, setNoteName] = useState("");
   const [noteWorld, setNoteWorld] = useState<string>("none");
   const [contextWorld, setContextWorld] = useState<string>("none");
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [readingFiles, setReadingFiles] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const atlasAgent = useMemo(
     () => (agents ?? []).find((agent) => agent.name === "Atlas") ?? null,
@@ -249,22 +267,91 @@ export default function MatrizIA() {
     return conversation.id;
   }
 
+  async function readAttachment(file: File): Promise<string> {
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error(`${file.name} supera los 20 MB permitidos.`);
+      return "";
+    }
+    const extension = file.name.split(".").pop()?.toLowerCase() ?? "bin";
+    const path = `matrix/${crypto.randomUUID()}.${extension}`;
+    const upload = await supabase.storage.from(KNOWLEDGE_BUCKET).upload(path, file, {
+      contentType: file.type || "application/octet-stream",
+      upsert: false,
+    });
+    if (upload.error) {
+      toast.error(`${file.name}: ${upload.error.message}`);
+      return "";
+    }
+    const signed = await supabase.storage.from(KNOWLEDGE_BUCKET).createSignedUrl(path, 900);
+    if (!signed.data?.signedUrl) {
+      toast.error(`${file.name}: no se pudo generar el enlace de lectura.`);
+      return "";
+    }
+    const { data } = await supabase.functions.invoke("extract-document", {
+      body: { url: signed.data.signedUrl, mimeType: file.type, fileName: file.name },
+    });
+    const payload = data as { text?: string; error?: string };
+    if (payload?.text) return payload.text;
+    toast.warning(payload?.error ?? `No se pudo leer ${file.name}.`);
+    return "";
+  }
+
+  async function extractLinks(text: string): Promise<string> {
+    const found = Array.from(
+      new Set((text.match(/https?:\/\/[^\s<>"')]+/g) ?? []).filter(isReadableLink)),
+    ).slice(0, 3);
+    const parts: string[] = [];
+    for (const link of found) {
+      try {
+        const { data } = await supabase.functions.invoke("extract-document", {
+          body: { url: link },
+        });
+        const payload = data as { text?: string; error?: string };
+        if (payload?.text) parts.push(`### Enlace: ${link}\n${payload.text}`);
+        else if (payload?.error) toast.warning(payload.error);
+      } catch {
+        // Enlace no legible: se ignora.
+      }
+    }
+    return parts.join("\n\n");
+  }
+
   async function handleSend() {
     const content = input.trim();
-    if (!content) return;
+    if (!content && pendingFiles.length === 0) return;
     if (activeAgents.length === 0) {
       toast.warning("Activa al menos un agente para enviar.");
       return;
     }
 
-    const conversation = await ensureConversation(content);
+    const files = [...pendingFiles];
+    setPendingFiles([]);
+    setReadingFiles(files.length > 0);
+
+    let attachmentText = "";
+    for (const file of files) {
+      const text = await readAttachment(file);
+      if (text) attachmentText += `\n\n### ${file.name}\n${text}`;
+    }
+    const linkText = await extractLinks(content);
+    if (linkText) attachmentText += `\n\n${linkText}`;
+    setReadingFiles(false);
+
+    const displayContent =
+      content ||
+      (files.length ? `Documentos adjuntos: ${files.map((file) => file.name).join(", ")}` : "");
+    const promptContent = attachmentText
+      ? `${displayContent}\n\nDOCUMENTOS ADJUNTOS${attachmentText}`
+      : displayContent;
+
+    const conversation = await ensureConversation(displayContent);
     const previous = messages;
     const userMessage: MessageRow = {
       id: crypto.randomUUID(),
       conversation_id: conversation,
       agent_id: null,
       role: "user",
-      content,
+      content: displayContent,
       created_at: new Date().toISOString(),
     };
 
@@ -274,7 +361,7 @@ export default function MatrizIA() {
       conversationId: conversation,
       agentId: null,
       role: "user",
-      content,
+      content: displayContent,
     }).catch(() => toast.error("No se pudo guardar tu mensaje en el historial."));
 
     const targets = [...activeAgents];
@@ -286,6 +373,10 @@ export default function MatrizIA() {
         const history = [...previous, userMessage]
           .filter((message) => message.role === "user" || message.agent_id === agent.id)
           .map((message) => ({ role: message.role, content: message.content }));
+        const lastIndex = history.length - 1;
+        if (lastIndex >= 0 && history[lastIndex].role === "user") {
+          history[lastIndex] = { role: "user", content: promptContent };
+        }
 
         try {
           // Contexto por agente: mundo elegido + documentos autorizados a ese agente.
@@ -539,7 +630,51 @@ export default function MatrizIA() {
       ) : null}
 
       <div className="mt-3 shrink-0 border-t border-border/60 pt-3">
+        {pendingFiles.length > 0 ? (
+          <div className="mb-2 flex flex-wrap gap-2">
+            {pendingFiles.map((file, index) => (
+              <span
+                key={`${file.name}-${index}`}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] text-muted-foreground"
+              >
+                {file.name}
+                <button
+                  type="button"
+                  aria-label={`Quitar ${file.name}`}
+                  onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== index))}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
         <div className="flex items-end gap-2">
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(event) => {
+              const list = Array.from(event.target.files ?? []);
+              setPendingFiles((prev) => [...prev, ...list].slice(0, 5));
+              event.target.value = "";
+            }}
+          />
+          <Button
+            type="button"
+            variant="outlineMuted"
+            className="h-[52px] px-3"
+            onClick={() => fileRef.current?.click()}
+            disabled={!canEdit || readingFiles}
+            aria-label="Adjuntar documentos"
+          >
+            {readingFiles ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Paperclip className="h-4 w-4" />
+            )}
+          </Button>
           <Textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -549,14 +684,19 @@ export default function MatrizIA() {
                 void handleSend();
               }
             }}
-            placeholder="Escribe una pregunta para todos los agentes activos… (Enter envía, Shift+Enter salta línea)"
+            placeholder="Escribe una pregunta o pega un enlace público de Drive… (Enter envía, Shift+Enter salta línea)"
             rows={2}
             className="min-h-[52px] resize-none"
             disabled={!canEdit}
           />
           <Button
             onClick={() => void handleSend()}
-            disabled={!canEdit || !input.trim() || activeAgents.length === 0}
+            disabled={
+              !canEdit ||
+              (!input.trim() && pendingFiles.length === 0) ||
+              readingFiles ||
+              activeAgents.length === 0
+            }
             className="h-[52px] px-4"
           >
             <Send className="h-4 w-4" />

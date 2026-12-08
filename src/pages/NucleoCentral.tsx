@@ -120,6 +120,18 @@ const AGREEMENT_META: Record<string, { label: string; badge: string }> = {
   descartado: { label: "Descartado", badge: "border-border bg-muted/50 text-muted-foreground" },
 };
 
+function isReadableLink(link: string) {
+  try {
+    const url = new URL(link);
+    if (url.hostname.endsWith("drive.google.com") || url.hostname.endsWith("docs.google.com")) {
+      return true;
+    }
+    return /\.(pdf|docx|xlsx|pptx|txt|md|csv)$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export default function NucleoCentral() {
   const { isAdmin, profile } = useAuth();
   const { data: worlds } = useWorlds();
@@ -427,6 +439,31 @@ export default function NucleoCentral() {
     return text;
   }
 
+  async function extractLinks(text: string): Promise<string> {
+    const found = Array.from(
+      new Set((text.match(/https?:\/\/[^\s<>"')]+/g) ?? []).filter(isReadableLink)),
+    ).slice(0, 3);
+    if (found.length === 0) return "";
+
+    const parts: string[] = [];
+    for (const link of found) {
+      try {
+        const { data } = await supabase.functions.invoke("extract-document", {
+          body: { url: link },
+        });
+        const payload = data as { text?: string; error?: string };
+        if (payload?.text) {
+          parts.push(`### Enlace: ${link}\n${payload.text}`);
+        } else if (payload?.error) {
+          toast.warning(payload.error);
+        }
+      } catch {
+        // Si el enlace no se puede leer, Atlas sigue con el resto del contexto.
+      }
+    }
+    return parts.length ? `\n\n${parts.join("\n\n")}` : "";
+  }
+
   async function handleSend() {
     const content = input.trim();
     if ((!content && pendingFiles.length === 0) || !coreConversation || !atlas) return;
@@ -464,6 +501,10 @@ export default function NucleoCentral() {
         if (extracted) {
           attachmentText += `\n\n### ${file.name}\n${extracted}`;
         }
+      }
+      const linkText = await extractLinks(content);
+      if (linkText) {
+        attachmentText += linkText;
       }
 
       const identityContext = (identity ?? [])

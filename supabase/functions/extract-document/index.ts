@@ -104,6 +104,117 @@ async function extractPptx(buffer: ArrayBuffer) {
   return { text: parts.join("\n\n"), detail: `PowerPoint · ${slides.length} diapositivas` };
 }
 
+function resolveGoogleLink(target: URL): { url: string; fileName: string; mimeType: string } | null {
+  const host = target.hostname.toLowerCase();
+  if (!host.endsWith("google.com")) return null;
+  const path = target.pathname;
+
+  if (path.includes("/drive/folders/")) {
+    return { url: "", fileName: "", mimeType: "folder" };
+  }
+
+  const fileId = path.match(/\/file\/d\/([^/]+)/)?.[1];
+  if (fileId) {
+    return {
+      url: `https://drive.google.com/uc?export=download&id=${fileId}`,
+      fileName: fileId,
+      mimeType: "",
+    };
+  }
+
+  const openId = target.searchParams.get("id");
+  if (openId && (path === "/open" || path === "/uc")) {
+    return {
+      url: `https://drive.google.com/uc?export=download&id=${openId}`,
+      fileName: openId,
+      mimeType: "",
+    };
+  }
+
+  const docId = path.match(/\/document\/d\/([^/]+)/)?.[1];
+  if (docId) {
+    return {
+      url: `https://docs.google.com/document/d/${docId}/export?format=docx`,
+      fileName: `${docId}.docx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    };
+  }
+
+  const sheetId = path.match(/\/spreadsheets\/d\/([^/]+)/)?.[1];
+  if (sheetId) {
+    return {
+      url: `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`,
+      fileName: `${sheetId}.xlsx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    };
+  }
+
+  const slideId = path.match(/\/presentation\/d\/([^/]+)/)?.[1];
+  if (slideId) {
+    return {
+      url: `https://docs.google.com/presentation/d/${slideId}/export?format=pptx`,
+      fileName: `${slideId}.pptx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    };
+  }
+
+  return null;
+}
+
+function extractHtml(html: string) {
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { text, detail: "Página web" };
+}
+
+async function detectKind(buffer: ArrayBuffer, mimeType: string, fileName: string) {
+  if (mimeType.includes("pdf")) return "pdf";
+  if (mimeType.includes("wordprocessingml")) return "docx";
+  if (mimeType.includes("spreadsheetml")) return "xlsx";
+  if (mimeType.includes("presentationml")) return "pptx";
+  if (mimeType.startsWith("text/html")) return "html";
+  if (mimeType.startsWith("text/plain")) return "txt";
+
+  const extension = (fileName.split(".").pop() ?? "").toLowerCase();
+  if (["pdf", "docx", "xlsx", "pptx", "csv", "txt", "md", "json"].includes(extension)) {
+    return extension;
+  }
+
+  const bytes = new Uint8Array(buffer.slice(0, 8));
+  if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+    return "pdf";
+  }
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const mod = await import("https://esm.sh/jszip@3.10.1");
+    const JSZip = ((mod as { default?: unknown }).default ?? mod) as {
+      loadAsync: (data: ArrayBuffer) => Promise<{
+        file: (path: string) => unknown;
+      }>;
+    };
+    const zip = await JSZip.loadAsync(buffer);
+    if (zip.file("word/document.xml")) return "docx";
+    if (zip.file("xl/workbook.xml")) return "xlsx";
+    if (zip.file("ppt/presentation.xml")) return "pptx";
+  }
+
+  const head = new TextDecoder().decode(buffer.slice(0, 2048)).trim().toLowerCase();
+  if (head.startsWith("<!doctype html") || head.includes("<html")) return "html";
+  return "txt";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -127,7 +238,18 @@ Deno.serve(async (req) => {
       return json({ error: "Solo se permiten enlaces http o https." }, 400);
     }
 
-    const response = await fetch(target.toString(), {
+    const google = resolveGoogleLink(target);
+    if (google?.mimeType === "folder") {
+      return json(
+        { error: "Ese enlace es una carpeta. Comparte o abre un archivo concreto, no la carpeta." },
+        422,
+      );
+    }
+    const fetchUrl = google?.url || target.toString();
+    const fileNameHint = fileName || google?.fileName || "";
+    const mimeHint = mimeType || google?.mimeType || "";
+
+    const response = await fetch(fetchUrl, {
       headers: { "User-Agent": "FinanciaSonora-Portal/1.0" },
       signal: AbortSignal.timeout(60000),
     });
@@ -141,16 +263,7 @@ Deno.serve(async (req) => {
       return json({ error: "El documento supera los 20 MB permitidos." }, 413);
     }
 
-    const extension = (fileName.split(".").pop() ?? "").toLowerCase();
-    const kind = mimeType.includes("pdf")
-      ? "pdf"
-      : mimeType.includes("wordprocessingml") || extension === "docx"
-        ? "docx"
-        : mimeType.includes("spreadsheetml") || extension === "xlsx"
-          ? "xlsx"
-          : mimeType.includes("presentationml") || extension === "pptx"
-            ? "pptx"
-            : extension;
+    const kind = await detectKind(buffer, mimeHint, fileNameHint);
 
     let result: { text: string; detail: string };
 
@@ -164,6 +277,8 @@ Deno.serve(async (req) => {
       result = await extractPptx(buffer);
     } else if (kind === "txt" || kind === "md" || kind === "json") {
       result = { text: new TextDecoder().decode(buffer), detail: "Texto plano" };
+    } else if (kind === "html") {
+      result = extractHtml(new TextDecoder().decode(buffer));
     } else {
       return json(
         { error: "Formato no soportado para lectura. Usa PDF, Word, Excel, PowerPoint o TXT." },
