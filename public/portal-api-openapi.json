@@ -1,0 +1,89 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Portal Financia Sonora",
+    "description": "API del Portal de Acceso Único. Consulta aplicaciones, agentes y conocimiento; crea documentos y tareas.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://spb-t4n79jd9zs5d500d.supabase.opentrust.net/functions/v1"
+    }
+  ],
+  "paths": {
+    "/portal-api-b885ecded298": {
+      "post": {
+        "operationId": "portalApi",
+        "summary": "Ejecuta una acción del portal",
+        "description": "Acciones: overview, apps.list, agents.list, knowledge.search, knowledge.create, task.create, ping.",
+        "security": [{ "apiKey": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["action"],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "ping",
+                      "overview",
+                      "apps.list",
+                      "agents.list",
+                      "knowledge.search",
+                      "knowledge.create",
+                      "task.create"
+                    ]
+                  },
+                  "payload": {
+                    "type": "object",
+                    "description": "Datos de la acción. knowledge.search usa q. knowledge.create usa name, content y world_id. task.create usa title, description y priority.",
+                    "properties": {
+                      "q": { "type": "string" },
+                      "name": { "type": "string" },
+                      "content": { "type": "string" },
+                      "world_id": { "type": "string" },
+                      "title": { "type": "string" },
+                      "description": { "type": "string" },
+                      "priority": { "type": "string", "enum": ["alta", "media", "baja"] }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado de la acción",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "data": {},
+                    "error": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Falta la llave" },
+          "403": { "description": "Llave inválida o sin permiso" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key"
+      }
+    }
+  }
+}
