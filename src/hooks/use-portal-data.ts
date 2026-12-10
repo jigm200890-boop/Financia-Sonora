@@ -110,7 +110,7 @@ export function useSyncLlavero() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke("llavero-sync", {
+      const { data, error } = await supabase.functions.invoke("llavero-sync-b885ecded298", {
         body: { action: "sync" },
       });
       if (error) throw new Error(error.message ?? "No se pudo sincronizar el Llavero.");
@@ -119,6 +119,30 @@ export function useSyncLlavero() {
       return payload.imported ?? 0;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.apps }),
+  });
+}
+
+export function useBase44Probe() {
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("base44-b885ecded298", {
+        body: { action: "probe" },
+      });
+      if (error) throw new Error(error.message ?? "No se pudo consultar Base44.");
+      const payload = data as {
+        ok?: boolean;
+        configured?: boolean;
+        base?: string;
+        entities?: Array<{ entity: string; status: number; count: number | null; error?: string }>;
+        error?: string;
+      };
+      if (!payload?.ok) throw new Error(payload?.error ?? "No se pudo consultar Base44.");
+      return {
+        configured: Boolean(payload.configured),
+        base: payload.base ?? "",
+        entities: payload.entities ?? [],
+      };
+    },
   });
 }
 

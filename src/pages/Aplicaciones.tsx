@@ -3,7 +3,7 @@ import { ExternalLink, LayoutGrid, Loader2, Plus, RefreshCw, Search, SlidersHori
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/auth-context";
-import { useApps, useDeleteApp, useSyncLlavero, useVerifyTarget } from "@/hooks/use-portal-data";
+import { useApps, useBase44Probe, useDeleteApp, useSyncLlavero, useVerifyTarget } from "@/hooks/use-portal-data";
 import { PageHeader, SectionTitle, EmptyState } from "@/components/portal/layout-bits";
 import { AppCard } from "@/components/portal/app-card";
 import { AppFormDialog } from "@/components/portal/app-form-dialog";
@@ -22,12 +22,20 @@ import type { AppRow, CheckResult } from "@/lib/portal-types";
 
 const ALL = "todas";
 
+type Base44ProbeResult = {
+  configured: boolean;
+  base: string;
+  entities: Array<{ entity: string; status: number; count: number | null; error?: string }>;
+};
+
 export default function Aplicaciones() {
   const { canEdit } = useAuth();
   const { data: apps, isLoading } = useApps();
   const verify = useVerifyTarget();
   const deleteApp = useDeleteApp();
   const sync = useSyncLlavero();
+  const base44 = useBase44Probe();
+  const [base44State, setBase44State] = useState<Base44ProbeResult | null>(null);
 
   const [search, setSearch] = useState("");
   const [platform, setPlatform] = useState(ALL);
@@ -134,6 +142,20 @@ export default function Aplicaciones() {
     }
   }
 
+  async function handleBase44() {
+    try {
+      const result = await base44.mutateAsync();
+      setBase44State(result);
+      if (!result.configured) {
+        toast.warning("Base44 responde, pero falta el token en los secretos.");
+      } else {
+        toast.success("Base44 consultado");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo consultar Base44.");
+    }
+  }
+
   async function handleVerify(app: AppRow) {
     if (!app.app_url) {
       toast.warning("Esta ficha no tiene URL registrada.");
@@ -185,6 +207,50 @@ export default function Aplicaciones() {
           </>
         ) : null}
       </PageHeader>
+
+      <div className="panel mb-4 p-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Base44 · tidy-core-link-flow</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {base44State
+                ? `${base44State.base} · ${base44State.configured ? "token configurado" : "sin token"}`
+                : "Prueba la puerta publicada y cuenta registros por entidad."}
+            </p>
+          </div>
+          <Button
+            size="xs"
+            variant="outlineMuted"
+            onClick={() => void handleBase44()}
+            disabled={base44.isPending}
+          >
+            {base44.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            Probar conexión
+          </Button>
+        </div>
+
+        {base44State ? (
+          <div className="mt-2 flex flex-wrap gap-1">
+            {base44State.entities.map((item) => (
+              <span
+                key={item.entity}
+                className={
+                  item.status === 200
+                    ? "rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] text-muted-foreground"
+                    : "rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] text-destructive"
+                }
+                title={item.error ?? undefined}
+              >
+                {item.entity}: {item.status === 200 ? (item.count ?? 0) : item.status || "sin respuesta"}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
 
       <div className="panel mb-4 p-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
