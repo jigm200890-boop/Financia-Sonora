@@ -11,6 +11,8 @@ const ANON =
   "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiIsInJlZiI6InNwYi10NG43OWpkOXpzNWQ1MDBkIiwiaXNzIjoic3VwYWJhc2UiLCJpYXQiOjE3OTMwOTgwNjEsImV4cCI6MjEwODY3NDA2MX0.2DrVaZS1793EHfgmhHHGGm9xOV7dB0NY7ZCNUvniqWM";
 
 const SERVER_INFO = { name: "Financia Sonora", version: "1.0.0" };
+const LLAVERO_URL =
+  Deno.env.get("LLAVERO_FS_URL") ?? "https://exciting-magpie-760.convex.site";
 
 type Tool = {
   name: string;
@@ -89,6 +91,28 @@ const TOOLS: Tool[] = [
         confirm: { type: "boolean", description: "Debe ser true para ejecutar la escritura." },
       },
       required: ["title", "confirm"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "llavero_apps",
+    description:
+      "Lista el inventario del Llavero FS: nombre, plataforma, nivel de acceso y URL de cada app. Nunca devuelve contraseñas ni llaves.",
+    action: "llavero.apps",
+    write: false,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "llavero_search",
+    description: "Busca apps en el Llavero FS por nombre, correo o usuario.",
+    action: "llavero.search",
+    write: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Texto a buscar en el inventario." },
+      },
+      required: ["q"],
       additionalProperties: false,
     },
   },
@@ -218,6 +242,45 @@ Deno.serve(async (req) => {
             },
           ],
           isError: true,
+        });
+      }
+
+      if (tool.action.startsWith("llavero.")) {
+        const llaveroKey = Deno.env.get("LLAVERO_FS_KEY");
+        if (!llaveroKey) {
+          return rpcResult(id, {
+            content: [
+              { type: "text", text: "El Llavero no está configurado en el portal: falta su llave." },
+            ],
+            isError: true,
+          });
+        }
+        const path =
+          tool.action === "llavero.search"
+            ? `/agent/search?q=${encodeURIComponent(String(args.q ?? ""))}`
+            : "/agent/accounts";
+        const response = await fetch(`${LLAVERO_URL}${path}`, {
+          headers: { Authorization: `Bearer ${llaveroKey}`, Accept: "application/json" },
+          signal: AbortSignal.timeout(20000),
+        });
+        const text = await response.text();
+        if (!response.ok) {
+          return rpcResult(id, {
+            content: [
+              { type: "text", text: `El Llavero respondió ${response.status}: ${text.slice(0, 200)}` },
+            ],
+            isError: true,
+          });
+        }
+        let data: unknown = text;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          // texto plano
+        }
+        return rpcResult(id, {
+          content: [{ type: "text", text: JSON.stringify(data ?? null, null, 2) }],
+          isError: false,
         });
       }
 

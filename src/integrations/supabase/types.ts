@@ -4368,7 +4368,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_05: {
+      messages_2026_12_12: {
         Row: {
           event: string | null
           extension: string
@@ -4401,7 +4401,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_06: {
+      messages_2026_12_13: {
         Row: {
           event: string | null
           extension: string
@@ -4434,7 +4434,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_07: {
+      messages_2026_12_14: {
         Row: {
           event: string | null
           extension: string
@@ -4467,7 +4467,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_08: {
+      messages_2026_12_15: {
         Row: {
           event: string | null
           extension: string
@@ -4500,7 +4500,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_09: {
+      messages_2026_12_16: {
         Row: {
           event: string | null
           extension: string
