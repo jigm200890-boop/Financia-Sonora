@@ -259,10 +259,17 @@ Deno.serve(async (req) => {
           tool.action === "llavero.search"
             ? `/agent/search?q=${encodeURIComponent(String(args.q ?? ""))}`
             : "/agent/accounts";
-        const response = await fetch(`${LLAVERO_URL}${path}`, {
-          headers: { Authorization: `Bearer ${llaveroKey}`, Accept: "application/json" },
-          signal: AbortSignal.timeout(20000),
-        });
+        const response = await fetch(
+          `${LLAVERO_URL}${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(llaveroKey)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${llaveroKey}`,
+              "x-api-key": llaveroKey,
+              Accept: "application/json",
+            },
+            signal: AbortSignal.timeout(20000),
+          },
+        );
         const text = await response.text();
         if (!response.ok) {
           return rpcResult(id, {

@@ -58,10 +58,17 @@ function platformFrom(value: unknown) {
 type LlaveroAccount = Record<string, unknown>;
 
 async function fetchAccounts(key: string): Promise<LlaveroAccount[]> {
-  const response = await fetch(`${LLAVERO_URL}/agent/accounts`, {
-    headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-    signal: AbortSignal.timeout(30000),
-  });
+  const response = await fetch(
+    `${LLAVERO_URL}/agent/accounts?key=${encodeURIComponent(key)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "x-api-key": key,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(30000),
+    },
+  );
   const text = await response.text();
   if (!response.ok) {
     throw new Error(`El Llavero respondió ${response.status}: ${text.slice(0, 200)}`);
