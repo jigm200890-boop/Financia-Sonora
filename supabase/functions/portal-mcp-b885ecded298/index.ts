@@ -261,15 +261,24 @@ Deno.serve(async (req) => {
           Accept: "application/json, text/event-stream",
         };
         const parseSse = (raw: string) => {
-          const line = raw.split("\n").find((entry) => entry.startsWith("data: "));
-          if (!line) return null;
           try {
-            return JSON.parse(line.slice(6)) as {
+            return JSON.parse(raw) as {
               result?: { tools?: Array<{ name: string }>; content?: Array<{ text?: string }> };
             };
           } catch {
-            return null;
+            // sigue con SSE
           }
+          for (const line of raw.split("\n")) {
+            if (!line.startsWith("data: ")) continue;
+            try {
+              return JSON.parse(line.slice(6)) as {
+                result?: { tools?: Array<{ name: string }>; content?: Array<{ text?: string }> };
+              };
+            } catch {
+              // siguiente línea
+            }
+          }
+          return null;
         };
 
         const initResponse = await fetch(mcpUrl, {
@@ -300,27 +309,45 @@ Deno.serve(async (req) => {
           });
         }
 
+        const sessionId = initResponse.headers.get("mcp-session-id") ?? "";
+        const callHeaders: Record<string, string> = sessionId
+          ? { ...mcpHeaders, "Mcp-Session-Id": sessionId }
+          : mcpHeaders;
+
         const listResponse = await fetch(mcpUrl, {
           method: "POST",
-          headers: mcpHeaders,
+          headers: callHeaders,
           body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
           signal: AbortSignal.timeout(20000),
         });
-        const listPayload = parseSse(await listResponse.text());
+        const listRaw = await listResponse.text();
+        const listPayload = parseSse(listRaw);
         const available = listPayload?.result?.tools ?? [];
         if (available.length === 0) {
           return rpcResult(id, {
-            content: [{ type: "text", text: "El Llavero no publicó herramientas." }],
+            content: [
+              {
+                type: "text",
+                text: `El Llavero no publicó herramientas (HTTP ${listResponse.status}): ${listRaw.slice(0, 300)}`,
+              },
+            ],
             isError: true,
           });
         }
 
+        const listTool = available.find(
+          (entry) => /list/i.test(entry.name) && /account|app/i.test(entry.name),
+        );
+        const searchTool = available.find(
+          (entry) => /search|find/i.test(entry.name) && /account|app/i.test(entry.name),
+        );
         const target =
-          available.find((entry) => /list|search/i.test(entry.name) && /account|app/i.test(entry.name)) ??
-          available[0];
+          tool.action === "llavero.search"
+            ? (searchTool ?? listTool ?? available[0])
+            : (listTool ?? searchTool ?? available[0]);
         const callResponse = await fetch(mcpUrl, {
           method: "POST",
-          headers: mcpHeaders,
+          headers: callHeaders,
           body: JSON.stringify({
             jsonrpc: "2.0",
             id: 3,

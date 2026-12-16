@@ -58,33 +58,102 @@ function platformFrom(value: unknown) {
 type LlaveroAccount = Record<string, unknown>;
 
 async function fetchAccounts(key: string): Promise<LlaveroAccount[]> {
-  const response = await fetch(
-    `${LLAVERO_URL}/agent/accounts?key=${encodeURIComponent(key)}`,
-    {
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "x-api-key": key,
-        Accept: "application/json",
+  const url = `${LLAVERO_URL}/mcp?key=${encodeURIComponent(key)}`;
+  const baseHeaders = {
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+  };
+
+  const parse = (raw: string): unknown => {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      // sigue con SSE
+    }
+    for (const line of raw.split("\n")) {
+      if (!line.startsWith("data: ")) continue;
+      try {
+        return JSON.parse(line.slice(6));
+      } catch {
+        // siguiente
+      }
+    }
+    return null;
+  };
+
+  const init = await fetch(url, {
+    method: "POST",
+    headers: baseHeaders,
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "portal", version: "1" },
       },
-      signal: AbortSignal.timeout(30000),
-    },
-  );
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`El Llavero respondió ${response.status}: ${text.slice(0, 200)}`);
+    }),
+    signal: AbortSignal.timeout(30000),
+  });
+  await init.text();
+  if (!init.ok) {
+    throw new Error(`El Llavero rechazó la llave (${init.status}).`);
   }
-  let payload: unknown = null;
+
+  const sessionId = init.headers.get("mcp-session-id") ?? "";
+  const headers: Record<string, string> = sessionId
+    ? { ...baseHeaders, "Mcp-Session-Id": sessionId }
+    : baseHeaders;
+
+  const listResponse = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const listPayload = parse(await listResponse.text()) as {
+    result?: { tools?: Array<{ name: string }> };
+  } | null;
+  const tools = listPayload?.result?.tools ?? [];
+  const target =
+    tools.find((entry) => /list/i.test(entry.name) && /account|app/i.test(entry.name)) ??
+    tools.find((entry) => /account|app/i.test(entry.name)) ??
+    tools[0];
+  if (!target) throw new Error("El Llavero no publicó herramientas.");
+
+  const callResponse = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: target.name, arguments: {} },
+    }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const callPayload = parse(await callResponse.text()) as {
+    result?: { content?: Array<{ text?: string }> };
+  } | null;
+  const text = (callPayload?.result?.content ?? [])
+    .map((entry) => entry?.text ?? "")
+    .filter(Boolean)
+    .join("\n");
+  if (!text) throw new Error("El Llavero no devolvió inventario.");
+
+  let data: unknown = null;
   try {
-    payload = JSON.parse(text);
+    data = JSON.parse(text);
   } catch {
-    throw new Error("El Llavero no devolvió JSON.");
+    throw new Error("El Llavero devolvió un formato inesperado.");
   }
+
   const candidates = [
-    payload,
-    (payload as { accounts?: unknown })?.accounts,
-    (payload as { data?: unknown })?.data,
-    (payload as { items?: unknown })?.items,
-    (payload as { data?: { accounts?: unknown } })?.data?.accounts,
+    data,
+    (data as { accounts?: unknown })?.accounts,
+    (data as { data?: unknown })?.data,
+    (data as { items?: unknown })?.items,
   ];
   for (const candidate of candidates) {
     if (Array.isArray(candidate)) return candidate as LlaveroAccount[];
