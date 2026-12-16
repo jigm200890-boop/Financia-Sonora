@@ -255,38 +255,103 @@ Deno.serve(async (req) => {
             isError: true,
           });
         }
-        const path =
-          tool.action === "llavero.search"
-            ? `/agent/search?q=${encodeURIComponent(String(args.q ?? ""))}`
-            : "/agent/accounts";
-        const response = await fetch(
-          `${LLAVERO_URL}${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(llaveroKey)}`,
-          {
-            headers: {
-              Authorization: `Bearer ${llaveroKey}`,
-              "x-api-key": llaveroKey,
-              Accept: "application/json",
+        const mcpUrl = `${LLAVERO_URL}/mcp?key=${encodeURIComponent(llaveroKey)}`;
+        const mcpHeaders = {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        };
+        const parseSse = (raw: string) => {
+          const line = raw.split("\n").find((entry) => entry.startsWith("data: "));
+          if (!line) return null;
+          try {
+            return JSON.parse(line.slice(6)) as {
+              result?: { tools?: Array<{ name: string }>; content?: Array<{ text?: string }> };
+            };
+          } catch {
+            return null;
+          }
+        };
+
+        const initResponse = await fetch(mcpUrl, {
+          method: "POST",
+          headers: mcpHeaders,
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2025-06-18",
+              capabilities: {},
+              clientInfo: { name: "portal", version: "1" },
             },
-            signal: AbortSignal.timeout(20000),
-          },
-        );
-        const text = await response.text();
-        if (!response.ok) {
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        const initText = await initResponse.text();
+        if (!initResponse.ok) {
           return rpcResult(id, {
             content: [
-              { type: "text", text: `El Llavero respondió ${response.status}: ${text.slice(0, 200)}` },
+              {
+                type: "text",
+                text: `El Llavero rechazó la llave (${initResponse.status}): ${initText.slice(0, 160)}`,
+              },
             ],
             isError: true,
           });
         }
-        let data: unknown = text;
-        try {
-          data = JSON.parse(text);
-        } catch {
-          // texto plano
+
+        const listResponse = await fetch(mcpUrl, {
+          method: "POST",
+          headers: mcpHeaders,
+          body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+          signal: AbortSignal.timeout(20000),
+        });
+        const listPayload = parseSse(await listResponse.text());
+        const available = listPayload?.result?.tools ?? [];
+        if (available.length === 0) {
+          return rpcResult(id, {
+            content: [{ type: "text", text: "El Llavero no publicó herramientas." }],
+            isError: true,
+          });
+        }
+
+        const target =
+          available.find((entry) => /list|search/i.test(entry.name) && /account|app/i.test(entry.name)) ??
+          available[0];
+        const callResponse = await fetch(mcpUrl, {
+          method: "POST",
+          headers: mcpHeaders,
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 3,
+            method: "tools/call",
+            params: {
+              name: target.name,
+              arguments: tool.action === "llavero.search" ? { q: String(args.q ?? "") } : {},
+            },
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        const callPayload = parseSse(await callResponse.text());
+        const contentText = (callPayload?.result?.content ?? [])
+          .map((entry) => entry?.text ?? "")
+          .filter(Boolean)
+          .join("\n");
+        if (!contentText) {
+          return rpcResult(id, {
+            content: [
+              {
+                type: "text",
+                text: `El Llavero respondió sin datos. Herramientas: ${available
+                  .map((entry) => entry.name)
+                  .join(", ")}`,
+              },
+            ],
+            isError: true,
+          });
         }
         return rpcResult(id, {
-          content: [{ type: "text", text: JSON.stringify(data ?? null, null, 2) }],
+          content: [{ type: "text", text: contentText }],
           isError: false,
         });
       }
