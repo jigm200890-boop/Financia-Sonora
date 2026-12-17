@@ -1,0 +1,2 @@
+update public.portal_api_keys set revoked_at = now() where id = '087ccf40-e510-4946-9baa-8f4eb824461b';
+drop function if exists public.portal_export_all(text);

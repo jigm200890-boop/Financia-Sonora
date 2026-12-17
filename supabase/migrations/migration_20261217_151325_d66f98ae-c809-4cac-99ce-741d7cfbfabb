@@ -1,0 +1,50 @@
+create or replace function public.portal_export_all(p_key_hash text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_key public.portal_api_keys%rowtype;
+  v_tables jsonb;
+begin
+  select * into v_key
+    from public.portal_api_keys
+   where key_hash = lower(coalesce(p_key_hash, ''))
+     and revoked_at is null
+   limit 1;
+
+  if v_key.id is null then
+    return jsonb_build_object('ok', false, 'error', 'invalid_key');
+  end if;
+
+  select jsonb_build_object(
+    'portal_profiles', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_profiles t), '[]'::jsonb),
+    'portal_worlds', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_worlds t), '[]'::jsonb),
+    'portal_knowledge_folders', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_knowledge_folders t), '[]'::jsonb),
+    'portal_knowledge_items', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_knowledge_items t), '[]'::jsonb),
+    'portal_knowledge_versions', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_knowledge_versions t), '[]'::jsonb),
+    'portal_agents', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_agents t), '[]'::jsonb),
+    'portal_apps', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_apps t), '[]'::jsonb),
+    'portal_tasks', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_tasks t), '[]'::jsonb),
+    'portal_objectives', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_objectives t), '[]'::jsonb),
+    'portal_agreements', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_agreements t), '[]'::jsonb),
+    'portal_backup_steps', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_backup_steps t), '[]'::jsonb),
+    'portal_core_identity', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_core_identity t), '[]'::jsonb),
+    'portal_core_registry', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_core_registry t), '[]'::jsonb),
+    'portal_integrations', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_integrations t), '[]'::jsonb),
+    'portal_workflows', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_workflows t), '[]'::jsonb),
+    'portal_check_logs', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_check_logs t), '[]'::jsonb),
+    'portal_conversations', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_conversations t), '[]'::jsonb),
+    'portal_messages', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_messages t), '[]'::jsonb),
+    'portal_attachments', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_attachments t), '[]'::jsonb),
+    'portal_document_grants', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_document_grants t), '[]'::jsonb),
+    'portal_document_events', coalesce((select jsonb_agg(to_jsonb(t)) from public.portal_document_events t), '[]'::jsonb)
+  ) into v_tables;
+
+  return jsonb_build_object('ok', true, 'exported_at', now(), 'tables', v_tables);
+end;
+$$;
+
+revoke all on function public.portal_export_all(text) from public;
+grant execute on function public.portal_export_all(text) to anon, authenticated;
